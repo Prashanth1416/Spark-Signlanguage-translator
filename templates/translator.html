@@ -378,14 +378,53 @@
         });
         if (response.ok) {
           const result = await response.json();
-          if (result.success) handlePrediction(result.gesture, result.confidence);
+          if (result.success) handlePredictionResult(result);
+          else setStatus(result.message || 'Prediction failed.', false, true);
+        } else {
+          let detail = `Prediction request failed (${response.status}).`;
+          try {
+            const errBody = await response.json();
+            if (errBody && errBody.detail) detail = errBody.detail;
+          } catch (_) {}
+          setStatus(detail, false, true);
         }
       } catch (err) {
         console.error("Prediction error:", err);
+        setStatus('Network error while contacting prediction API.', false, true);
       } finally {
         processingFrame = false;
       }
       setTimeout(processFrames, FRAME_INTERVAL);
+    }
+
+    function handlePredictionResult(result) {
+      const gEl = document.getElementById("gesture");
+      if (result.status === "model_not_ready") {
+        document.getElementById("confValue").textContent = "0%";
+        document.getElementById("confFill").style.width = "0%";
+        gEl.textContent = "—";
+        gEl.classList.remove("active");
+        setStatus(
+          result.message || 'Hands detected, but the normalized model is not ready yet.',
+          true,
+          false
+        );
+        return;
+      }
+      if (result.status === "no_hands") {
+        document.getElementById("confValue").textContent = "0%";
+        document.getElementById("confFill").style.width = "0%";
+        gEl.textContent = "—";
+        gEl.classList.remove("active");
+        setStatus('Detecting — no hands in frame', true, false);
+        return;
+      }
+      if (result.status === "predicted") {
+        handlePrediction(result.gesture, result.confidence);
+        setStatus('Detecting — show your hand signs clearly', true, false);
+        return;
+      }
+      handlePrediction(result.gesture, result.confidence);
     }
 
     function handlePrediction(gesture, confidence) {
@@ -442,6 +481,22 @@
       updateTranslation();
     }
 
+    let activeAudio = null;
+    let activeAudioUrl = null;
+
+    function cleanupActiveAudio() {
+      if (activeAudio) {
+        try { activeAudio.pause(); } catch (_) {}
+        activeAudio.onended = null;
+        activeAudio.onerror = null;
+        activeAudio = null;
+      }
+      if (activeAudioUrl) {
+        URL.revokeObjectURL(activeAudioUrl);
+        activeAudioUrl = null;
+      }
+    }
+
     async function updateTranslation() {
       const lang = document.getElementById("languageSelect").value;
       if (lang === "en" || !sentence.trim()) return;
@@ -453,27 +508,79 @@
         if (res.ok) {
           const r = await res.json();
           document.getElementById("translatedText").textContent = r.translated || sentence;
+        } else {
+          let detail = `Translation failed (${res.status}).`;
+          try { const e = await res.json(); if (e && e.detail) detail = e.detail; } catch (_) {}
+          setStatus(detail, false, true);
         }
-      } catch(e) { console.error("Translation error:", e); }
+      } catch(e) {
+        console.error("Translation error:", e);
+        setStatus('Network error during translation.', false, true);
+      }
     }
 
     async function translateAndSpeak(word, lang) {
-      if (lang === "en") { speakWord(word, lang); return; }
+      if (lang === "en") { await speakWord(word, lang); return; }
+      setStatus('Translating…', true, false);
       try {
         const res = await fetch("/api/translate", {
           method:"POST", headers:{"Content-Type":"application/json"},
           body: JSON.stringify({ text: word, lang })
         });
-        if (res.ok) { const r = await res.json(); speakWord(r.translated || word, lang); }
-        else speakWord(word, lang);
-      } catch(e) { speakWord(word, lang); }
+        if (res.ok) {
+          const r = await res.json();
+          await speakWord(r.translated || word, lang);
+        } else {
+          let detail = `Translation failed (${res.status}).`;
+          try { const e = await res.json(); if (e && e.detail) detail = e.detail; } catch (_) {}
+          setStatus(detail, false, true);
+        }
+      } catch(e) {
+        console.error("Translation error:", e);
+        setStatus('Network error during translation.', false, true);
+      }
     }
 
-    function speakWord(text, lang) {
-      fetch("/api/speak", {
-        method:"POST", headers:{"Content-Type":"application/json"},
-        body: JSON.stringify({ text, lang })
-      }).catch(e => console.error("TTS error:", e));
+    async function speakWord(text, lang) {
+      setStatus('Synthesizing speech…', true, false);
+      try {
+        const res = await fetch("/api/speak", {
+          method:"POST", headers:{"Content-Type":"application/json"},
+          body: JSON.stringify({ text, lang })
+        });
+        if (!res.ok) {
+          let detail = `Speech synthesis failed (${res.status}).`;
+          try { const e = await res.json(); if (e && e.detail) detail = e.detail; } catch (_) {}
+          setStatus(detail, false, true);
+          return;
+        }
+        const blob = await res.blob();
+        if (!blob || blob.size === 0) {
+          setStatus('Speech synthesis returned empty audio.', false, true);
+          return;
+        }
+        cleanupActiveAudio();
+        const url = URL.createObjectURL(blob);
+        activeAudioUrl = url;
+        const audio = new Audio(url);
+        activeAudio = audio;
+        audio.onended = () => cleanupActiveAudio();
+        audio.onerror = () => {
+          cleanupActiveAudio();
+          setStatus('Browser failed to play synthesized audio.', false, true);
+        };
+        try {
+          await audio.play();
+          setStatus('Playing speech audio', true, false);
+        } catch (playErr) {
+          cleanupActiveAudio();
+          setStatus('Audio playback blocked by browser autoplay policy. Click Speak to play.', false, true);
+          console.warn("Autoplay rejected:", playErr);
+        }
+      } catch (e) {
+        console.error("TTS error:", e);
+        setStatus('Network error during speech synthesis.', false, true);
+      }
     }
 
     console.log("🚀 SPARK Translator Ready!");

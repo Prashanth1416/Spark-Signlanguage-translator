@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -48,6 +48,7 @@ class LanguagesResponse(BaseModel):
     """Supported output languages."""
 
     languages: Dict[str, str]
+    tts_unsupported: List[str] = Field(default_factory=list)
 
 
 class VocabularySign(BaseModel):
@@ -106,3 +107,61 @@ class PredictionResult(BaseModel):
     feature_spec_version: str
     model_name: str
     raw_metadata: Dict[str, Any] = Field(default_factory=dict)
+
+
+# ----------------------------------------------------------------------------
+# Phase 3B API Request / Response Contracts
+# ----------------------------------------------------------------------------
+
+
+class TranslateRequest(BaseModel):
+    """Request payload for POST /api/translate."""
+
+    text: str = Field(default="", max_length=2000)
+    lang: str = Field(default="en", min_length=2, max_length=10)
+    source_lang: str = Field(default="en", min_length=2, max_length=10)
+
+
+class TranslateResponse(BaseModel):
+    """Response payload for POST /api/translate (preserves `translated` key)."""
+
+    translated: str
+    source_text: str
+    lang: str
+    source_lang: str
+    skipped: bool = False
+
+
+class SpeakRequest(BaseModel):
+    """Request payload for POST /api/speak."""
+
+    text: str = Field(..., max_length=500)
+    lang: str = Field(default="en", min_length=2, max_length=10)
+
+
+class PredictRequest(BaseModel):
+    """Request payload for POST /api/predict."""
+
+    frame: str = Field(..., min_length=1)
+
+
+class PredictResponse(BaseModel):
+    """Response payload for POST /api/predict (never echoes frame image data).
+
+    `status` distinguishes:
+      - `no_hands`: landmark detection ran cleanly; zero hands in frame.
+      - `model_not_ready`: hands detected and `norm_v1_126` extracted, but no
+        compatible trained normalized model is loaded. NOT a valid prediction.
+      - `predicted`: a compatible `norm_v1_126` model produced a gesture output.
+    """
+
+    success: bool = True
+    status: Literal["no_hands", "model_not_ready", "predicted"]
+    gesture: str = "None"
+    confidence: float = Field(default=0.0, ge=0.0, le=1.0)
+    hands_detected: int = Field(default=0, ge=0, le=2)
+    has_left: bool = False
+    has_right: bool = False
+    feature_spec_version: str
+    model_name: str
+    message: Optional[str] = None

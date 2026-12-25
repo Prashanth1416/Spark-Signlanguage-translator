@@ -27,6 +27,12 @@ SUPPORTED_LANGUAGES: Dict[str, str] = {
     "pa": "Punjabi",
 }
 
+# Verified against gTTS 2.5.1 `gtts.lang.tts_langs()`:
+# 'pa' (Punjabi) is NOT supported by gTTS 2.5.1, while translation supports it.
+TTS_SUPPORTED_LANGUAGES: Dict[str, str] = {
+    code: name for code, name in SUPPORTED_LANGUAGES.items() if code != "pa"
+}
+
 DEFAULT_CORS_ORIGINS: Tuple[str, ...] = (
     "http://127.0.0.1:8000",
     "http://localhost:8000",
@@ -86,8 +92,28 @@ class Settings:
         default_factory=lambda: _parse_bool(os.environ.get("SPARK_INIT_LEGACY_MODEL"), default=False)
     )
 
-    # Supported language map
+    # Configurable image validation limits (Phase 3B)
+    max_frame_payload_chars: int = field(
+        default_factory=lambda: int(os.environ.get("SPARK_MAX_FRAME_CHARS", "2000000"))
+    )
+    max_image_bytes: int = field(
+        default_factory=lambda: int(os.environ.get("SPARK_MAX_IMAGE_BYTES", "1500000"))
+    )
+    max_image_width: int = field(
+        default_factory=lambda: int(os.environ.get("SPARK_MAX_IMAGE_WIDTH", "1920"))
+    )
+    max_image_height: int = field(
+        default_factory=lambda: int(os.environ.get("SPARK_MAX_IMAGE_HEIGHT", "1080"))
+    )
+
+    # Provider timeout (applied natively to gTTS; see TranslationService docstring)
+    provider_timeout_seconds: float = field(
+        default_factory=lambda: float(os.environ.get("SPARK_PROVIDER_TIMEOUT", "10.0"))
+    )
+
+    # Supported language maps
     languages: Dict[str, str] = field(default_factory=lambda: dict(SUPPORTED_LANGUAGES))
+    tts_languages: Dict[str, str] = field(default_factory=lambda: dict(TTS_SUPPORTED_LANGUAGES))
 
 
 def get_settings() -> Settings:

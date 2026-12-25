@@ -67,7 +67,11 @@ def health(request: Request) -> HealthResponse:
 def get_languages(request: Request) -> LanguagesResponse:
     """Return supported output language codes and display names."""
     translation_service = request.app.state.translation_service
-    return LanguagesResponse(languages=translation_service.supported_languages)
+    tts_service = request.app.state.tts_service
+    supported = translation_service.supported_languages
+    tts_supported = tts_service.supported_languages
+    tts_unsupported = [code for code in supported if code not in tts_supported]
+    return LanguagesResponse(languages=supported, tts_unsupported=tts_unsupported)
 
 
 @router.get("/vocabulary", response_model=VocabularyResponse)
