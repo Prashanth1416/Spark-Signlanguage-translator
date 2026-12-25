@@ -3,10 +3,18 @@
 # Backup of previous requirements.txt: backups/requirements_before_dependency_update.txt
 
 # ----------------------------------------------------------------------------
-# Web / Flask Application
+# Web / Flask Application (legacy, preserved during migration)
 # ----------------------------------------------------------------------------
 Flask==3.0.3
 Flask-CORS==4.0.0
+
+# ----------------------------------------------------------------------------
+# Web / FastAPI Backend Foundation (Phase 3)
+# ----------------------------------------------------------------------------
+fastapi==0.168.5
+uvicorn==0.58.0
+pydantic==2.14.4
+httpx==0.29.0
 
 # ----------------------------------------------------------------------------
 # Core ML / Computer Vision (Python 3.11.9, Windows x64 compatible)
